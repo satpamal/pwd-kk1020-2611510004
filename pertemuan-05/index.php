@@ -19,17 +19,86 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 		$minat = [];
 	}
 
-	// Menyimpan semua data formulir ke dalam satu larik asosiatif di session.
-	$_SESSION["form_data"] = [
-		"nama"         => $nama,
-		"email"        => $email,
-		"semester"     => $semesterForm,
-		"tanggal"      => $tanggal,
-		"jenis_pesan"  => $jenisPesan,
-		"minat"        => $minat,
-		"prodi"        => $prodi,
-		"pesan"        => $pesan,
-	];
+	//perintah untuk simpan (insert) ke tabel
+	/* ...komentar contoh query tetap... */
+
+	// Validasi sisi peladen (jangan hanya mengandalkan validasi di browser).
+	$daftarError = [];
+	if ($nama === "" || mb_strlen($nama) < 3 || mb_strlen($nama) > 50) {
+		$daftarError[] = "Nama lengkap wajib diisi (3-50 karakter).";
+	}
+	if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+		$daftarError[] = "Format email tidak valid.";
+	}
+	if (!ctype_digit($semesterForm) || (int) $semesterForm < 1 || (int) $semesterForm > 14) {
+		$daftarError[] = "Semester harus berupa angka 1-14.";
+	}
+	if ($tanggal === "") {
+		$daftarError[] = "Tanggal kunjungan wajib diisi.";
+	}
+	if (!in_array($jenisPesan, ["pertanyaan", "saran"], true)) {
+		$daftarError[] = "Jenis pesan tidak valid.";
+	}
+	if (!in_array($prodi, ["SI", "TI"], true)) {
+		$daftarError[] = "Program studi wajib dipilih.";
+	}
+	if ($pesan === "" || mb_strlen($pesan) > 300) {
+		$daftarError[] = "Pesan wajib diisi (maksimal 300 karakter).";
+	}
+
+	// Checkbox (array) diubah menjadi teks, mis. "HTML, CSS".
+	$minatBersih = [];
+	foreach ($minat as $m) {
+		$m = trim((string) $m);
+		if (in_array($m, ["HTML", "CSS"], true)) {
+			$minatBersih[] = $m;
+		}
+	}
+	$minatTeks = implode(", ", $minatBersih);
+
+	//siapkan flash message dengan .form-feedback-error atau .form-feedback-success
+	if (count($daftarError) > 0) {
+		$_SESSION["flash_type"]    = "form-feedback-error";
+		$_SESSION["flash_message"] = implode(" ", $daftarError);
+	} elseif ($pesanKoneksi !== "") {
+		$_SESSION["flash_type"]    = "form-feedback-error";
+		$_SESSION["flash_message"] = $pesanKoneksi;
+	} else {
+		// Prepared statement mencegah SQL injection.
+		$sqlInsert = "INSERT INTO tbl_kontak_2611510004
+			(nama, email, semester, tanggal, jenis_pesan, minat, prodi, pesan)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+		$stmt = mysqli_prepare($connAL, $sqlInsert);
+
+		if (!$stmt) {
+			error_log("Prepare INSERT gagal: " . mysqli_error($connAL));
+			$_SESSION["flash_type"]    = "form-feedback-error";
+			$_SESSION["flash_message"] = "Terjadi kesalahan pada sistem. Data gagal disimpan.";
+		} else {
+			mysqli_stmt_bind_param(
+				$stmt,
+				"ssssssss",
+				$nama,
+				$email,
+				$semesterForm,
+				$tanggal,
+				$jenisPesan,
+				$minatTeks,
+				$prodi,
+				$pesan
+			);
+
+			if (mysqli_stmt_execute($stmt)) {
+				$_SESSION["flash_type"]    = "form-feedback-success";
+				$_SESSION["flash_message"] = "Terima kasih, pesan Anda berhasil dikirim.";
+			} else {
+				error_log("Execute INSERT gagal: " . mysqli_stmt_error($stmt));
+				$_SESSION["flash_type"]    = "form-feedback-error";
+				$_SESSION["flash_message"] = "Data gagal disimpan ke basis data.";
+			}
+			mysqli_stmt_close($stmt);
+		}
+	}
 
 	// PRG: mengarahkan kembali ke halaman sebelum menghasilkan keluaran HTML.
 	header("Location: index.php#contact");
@@ -231,6 +300,23 @@ endif;
 			</p>
 
 			<form id="contactForm" class="js-contact-form" data-validation="contact" action="index.php" method="post" novalidate>
+
+				<?php
+				//tampilkan hasil flash message
+				if (isset($_SESSION["flash_message"])):
+					$kelasFlash = ($_SESSION["flash_type"] ?? "") === "form-feedback-success"
+						? "form-feedback-success"
+						: "form-feedback-error";
+				?>
+					<p class="form-feedback <?= bersihkan($kelasFlash); ?>" role="alert">
+						<?= bersihkan($_SESSION["flash_message"]); ?>
+					</p>
+				<?php
+					// Flash message hanya tampil sekali, jadi dihapus setelah ditampilkan.
+					unset($_SESSION["flash_type"], $_SESSION["flash_message"]);
+				endif;
+				?>
+
 				<div class="form-group">
 					<label for="nama">Nama Lengkap</label><br />
 					<input class="input-form" type="text" id="nama" name="nama" placeholder="Masukkan nama lengkap" minlength="3" maxlength="50" required />
@@ -328,7 +414,9 @@ endif;
 						?>
 						<article class="submission-result">
 							<h3>Data Formulir yang Dikirim</h3>
+							<a>sss</a>
 							<?php foreach ($labelMap as $key => $label): ?>
+
 								<p><strong><?= bersihkan($label); ?>:</strong> <?= bersihkan($kontak[$key]); ?></p>
 							<?php endforeach; ?>
 							<?php
