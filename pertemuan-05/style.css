@@ -195,6 +195,18 @@ section {
   cursor: pointer;
 }
 
+.dhea {
+  display: inline-block;      /* agar padding & margin vertikal bekerja */
+  text-decoration: none;      /* hilangkan garis bawah link */
+  background-color: #e5990c;
+  color: #ffffff;
+  font-weight: bold;
+  padding: 8px 14px;
+  margin: 8px 6px 0 0;
+  border: 1px solid #003366;
+  cursor: pointer;
+}
+
 /* Footer */
 footer {
   background-color: #003366;
